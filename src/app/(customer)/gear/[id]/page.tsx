@@ -1,296 +1,156 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import PageWrapper from '@/components/shared/PageWrapper';
-import DatePicker from 'react-datepicker';
-import { getJson, postJsonAuth } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
-import 'react-datepicker/dist/react-datepicker.css';
-import { Image as ImageIcon } from 'lucide-react';
+import { MapPin, Store } from 'lucide-react';
+import { api, errorMessage } from '@/lib/api';
+import { GEAR_CATEGORIES, daysBetween, rupiah, todayWita } from '@/lib/format';
+import { Notice, Skeleton, Stars, Stepper } from '@/components/ui';
+import {
+  BookingGate, Picks, Reviews, SummaryRow, Variant, VariantPicker,
+  avgRating, picksComplete, picksToItems, resizePicks,
+} from '@/components/booking';
 
 export default function GearDetailPage() {
-  const params = useParams();
+  const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { user } = useAuth();
-  const id = params.id as string;
+  const [gear, setGear] = useState<any>(null);
+  const [reviews, setReviews] = useState<any[]>([]);
+  const [error, setError] = useState('');
 
-  const [gear, setGear] = useState<any | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [bookingLoading, setBookingLoading] = useState(false);
-
-  // State Varian
-  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>[]>([]);
-
-  const [quantity, setQuantity] = useState<number>(1);
-  const [startDate, setStartDate] = useState<Date | null>(null);
-  const [endDate, setEndDate] = useState<Date | null>(null);
-  const [notes, setNotes] = useState<string>('');
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
+  const [qty, setQty] = useState(1);
+  const [picks, setPicks] = useState<Picks>([]);
+  const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
 
   useEffect(() => {
-    (async () => {
-      setLoading(true);
-      try {
-        const g = await getJson(`/gear/${id}`);
-        setGear(g);
-      } catch (e) {
-        // Fallback search
-        try {
-            const res = await getJson('/search', { type: 'gear', limit: 100 });
-            const found = (res?.data || []).find((x: any) => x.id === id);
-            if (found) setGear(found);
-            else setError('Peralatan tidak ditemukan.');
-        } catch (err: any) {
-            setError('Gagal memuat data.');
-        }
-      } finally {
-        setLoading(false);
-      }
-    })();
+    api.get(`/gear/${id}`).then(setGear).catch((e) => setError(errorMessage(e)));
+    api.get(`/reviews/gear/${id}`).then(setReviews).catch(() => setReviews([]));
   }, [id]);
 
-  const hasVariants = gear?.variants && gear.variants.length > 0;
+  const variants: Variant[] = gear?.variants ?? [];
+  useEffect(() => setPicks((p) => resizePicks(p, qty, variants)), [qty, gear]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!hasVariants) return;
-    const defaultVariantState = gear.variants.reduce((acc: any, variant: any) => {
-      acc[variant.name] = ''; 
-      return acc;
-    }, {} as Record<string, string>);
+  if (error) return <div className="wrap py-16"><Notice tone="bad">{error}</Notice></div>;
+  if (!gear)
+    return (
+      <div className="wrap grid gap-10 py-12 md:grid-cols-2">
+        <Skeleton className="aspect-square" />
+        <Skeleton className="h-64" />
+      </div>
+    );
 
-    setSelectedVariants(current => {
-      const newArray = [...current.slice(0, quantity)];
-      while (newArray.length < quantity) {
-        newArray.push({ ...defaultVariantState });
-      }
-      return newArray;
-    });
-  }, [quantity, hasVariants, gear?.variants]);
+  const days = start && end && end >= start ? daysBetween(start, end) : 0;
+  const total = gear.rentalPricePerDay * days * qty;
+  const store = gear.owner?.profile;
+  const canSubmit = days > 0 && picksComplete(picks) && !submitting;
 
-  const handleVariantChange = (itemIndex: number, variantName: string, value: string) => {
-    setSelectedVariants(current => {
-      const newVariants = [...current];
-      newVariants[itemIndex] = { ...newVariants[itemIndex] };
-      newVariants[itemIndex][variantName] = value;
-      return newVariants;
-    });
-  };
-
-  const handleQuantityChange = (newQty: number) => {
-    if (newQty < 1) return;
-    setQuantity(newQty);
-  };
-
-  // Durasi sesuai backend (inklusif)
-  const duration = startDate && endDate
-    ? Math.max(1, Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 3600 * 24)))
-    : 0;
-
-  const pricePerDay = gear?.rentalPricePerDay || gear?.rentalPrice || 0;
-  const total = pricePerDay * duration * quantity;
-
-  const areVariantsIncomplete = hasVariants && selectedVariants.some(variantSet => 
-    Object.values(variantSet).some(option => option === '')
-  );
-
-  const handleBooking = async () => {
-    if (!user) {
-      alert('Silakan login terlebih dahulu');
-      router.push('/login');
-      return;
-    }
-    if (!startDate || !endDate) {
-      alert('Pilih tanggal booking terlebih dahulu');
-      return;
-    }
-    // Validasi tambahan agar End Date tidak sebelum Start Date
-    if (endDate < startDate) {
-        alert('Tanggal selesai harus setelah tanggal mulai');
-        return;
-    }
-    
-    if (areVariantsIncomplete) {
-      alert('Harap pilih semua opsi varian.');
-      return;
-    }
-
-    setBookingLoading(true);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+    setSubmitting(true);
     try {
-      const bookingData = {
+      const b = await api.post('/bookings', {
         itemType: 'gear',
         itemId: gear.id,
-        startDate: startDate.toISOString(),
-        endDate: endDate.toISOString(),
-        quantity: quantity,
-        notes: notes || undefined,
-        bookingDetails: {
-          selectedVariants: selectedVariants
-        }
-      };
-
-      const response = await postJsonAuth('/bookings', bookingData);
-
-      if (response.payment && response.payment.paymentUrl) {
-        window.location.href = response.payment.paymentUrl;
-      } else {
-        router.push(`/bookings/${response.booking.id}/success`);
-      }
-
-    } catch (err: any) {
-      console.error('Booking failed:', err);
-      alert(err?.data?.message || err?.message || 'Gagal membuat booking');
-    } finally {
-      setBookingLoading(false);
+        startDate: start,
+        endDate: end,
+        quantity: qty,
+        items: variants.length ? picksToItems(picks) : undefined,
+        notes: notes.trim() || undefined,
+      });
+      router.push(`/bookings/${b.id}`);
+    } catch (err) {
+      setFormError(errorMessage(err));
+      setSubmitting(false);
     }
   };
 
-  if (loading) return <PageWrapper><p className="text-center p-8">Memuat...</p></PageWrapper>;
-  if (error) return <PageWrapper><p className="text-center p-8 text-red-600">{error}</p></PageWrapper>;
-  if (!gear) return <PageWrapper><p className="text-center text-gray-500">Peralatan tidak ditemukan.</p></PageWrapper>;
-
   return (
-    <PageWrapper>
-      <div className="container mx-auto px-4 py-12 bg-white">
-        <h1 className="text-gray-700 text-3xl md:text-4xl font-bold text-center mb-8">
-          Detail Sewa: {gear.name || gear.title}
-        </h1>
-        <div className="grid md:grid-cols-2 gap-8 md:gap-12">
-          
-          {/* --- IMAGE SECTION (FIXED) --- */}
-          <div>
-            <div className="relative w-full aspect-square rounded-xl overflow-hidden shadow-md bg-gray-100 border border-gray-200">
-              {gear.images?.[0]?.url ? (
-                <img 
-                  src={gear.images[0].url} 
-                  alt={gear.name} 
-                  className="w-full h-full object-cover" 
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-gray-300">
-                  <ImageIcon size={64} />
-                </div>
-              )}
-            </div>
-            <div className="mt-6 p-4 bg-gray-50 rounded-lg border border-gray-100">
-                <h3 className="font-bold text-gray-800 mb-2">Deskripsi Produk</h3>
-                <p className="text-gray-600 whitespace-pre-line leading-relaxed">{gear.description}</p>
-            </div>
-          </div>
-          {/* ----------------------------- */}
+    <div className="wrap py-10">
+      <nav className="text-sm text-ink-3" aria-label="Breadcrumb">
+        <Link href="/gear" className="hover:text-ink">Sewa alat</Link> /{' '}
+        <Link href={`/gear?category=${gear.category}`} className="hover:text-ink">{GEAR_CATEGORIES[gear.category] ?? gear.category}</Link>
+      </nav>
 
-          <div className="flex flex-col justify-between">
+      <div className="mt-6 grid gap-12 lg:grid-cols-[1fr_380px]">
+        <div className="min-w-0">
+          <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+            <img src={gear.images?.[0]?.url} alt="" className="aspect-square w-full rounded-[var(--radius-card)] bg-paper-2 object-cover" />
             <div>
-               <p className="text-green-600 font-bold text-3xl mb-6">
-                Rp{pricePerDay.toLocaleString('id-ID')} <span className="text-sm font-normal text-gray-500">/ hari</span>
-              </p>
-
-              <div className="mb-6">
-                <label className="block text-gray-700 font-semibold mb-2">Jumlah Sewa:</label>
-                <div className="flex items-center gap-3">
-                  <button onClick={() => handleQuantityChange(quantity - 1)} className="bg-green-100 hover:bg-green-200 px-4 py-2 rounded text-green-700 transition" disabled={quantity <= 1}>−</button>
-                  <span className="text-xl text-gray-700 font-medium w-8 text-center">{quantity}</span>
-                  <button onClick={() => handleQuantityChange(quantity + 1)} className="bg-green-100 hover:bg-green-200 px-4 py-2 rounded text-green-700 transition" disabled={quantity >= (gear.stock || 99)}>+</button>
-                </div>
-                <p className="text-xs text-gray-500 mt-1">Stok tersedia: {gear.stock}</p>
+              <p className="eyebrow">{gear.brand ?? GEAR_CATEGORIES[gear.category]}</p>
+              <h1 className="display mt-2 text-4xl md:text-5xl">{gear.name}</h1>
+              <div className="mt-3 flex items-center gap-3 text-sm">
+                <Stars value={avgRating(reviews)} />
+                <span className="text-ink-3">{reviews.length} ulasan · stok {gear.stock} unit</span>
               </div>
-
-              {/* Varian Logic (Tetap) */}
-              {hasVariants && (
-                <div className="mb-6">
-                    <label className="block text-gray-700 font-semibold mb-2">Pilih Varian:</label>
-                    <div className="space-y-3 max-h-60 overflow-y-auto pr-2 custom-scrollbar">
-                        {Array.from({ length: quantity }).map((_, index) => (
-                        <div key={index} className="p-3 border rounded-lg bg-gray-50">
-                            <span className="text-sm font-semibold text-gray-700 mb-2 block">Item {index + 1}</span>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                {gear.variants.map((variant: any) => (
-                                <div key={variant.name}>
-                                    <label className="block text-xs text-gray-500 mb-1">{variant.name}</label>
-                                    <select
-                                    value={selectedVariants[index]?.[variant.name] || ''}
-                                    onChange={(e) => handleVariantChange(index, variant.name, e.target.value)}
-                                    className="w-full p-2 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500 bg-white"
-                                    >
-                                    <option value="">Pilih...</option>
-                                    {variant.options.map((opt: string) => <option key={opt} value={opt}>{opt}</option>)}
-                                    </select>
-                                </div>
-                                ))}
-                            </div>
-                        </div>
-                        ))}
-                    </div>
+              <p className="mt-6 leading-relaxed text-ink-2">{gear.description}</p>
+              {store && (
+                <div className="mt-6 space-y-1.5 border-t border-line pt-5 text-sm">
+                  <p className="flex items-center gap-2 font-medium"><Store size={15} /> {store.storeName}</p>
+                  <p className="flex items-center gap-2 text-ink-3"><MapPin size={15} /> {store.storeAddress}</p>
                 </div>
               )}
+            </div>
+          </div>
 
-              <div className="mb-6">
-                <label className="block text-gray-700 font-semibold mb-2">Pilih Tanggal Sewa:</label>
-                <div className="flex flex-col sm:flex-row gap-4">
-                  <div className="w-full">
-                    <DatePicker 
-                        selected={startDate} 
-                        onChange={setStartDate} 
-                        selectsStart 
-                        startDate={startDate} 
-                        endDate={endDate}
-                        minDate={new Date()}
-                        placeholderText="Mulai Sewa" 
-                        className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
-                    />
-                  </div>
-                  <div className="w-full">
-                    <DatePicker 
-                        selected={endDate} 
-                        onChange={setEndDate} 
-                        selectsEnd 
-                        startDate={startDate} 
-                        endDate={endDate} 
-                        minDate={startDate ?? new Date()}
-                        placeholderText="Selesai Sewa" 
-                        className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
-                    />
-                  </div>
+          <section className="mt-14">
+            <h2 className="eyebrow mb-4">Ulasan penyewa</h2>
+            <Reviews reviews={reviews} />
+          </section>
+        </div>
+
+        <aside className="lg:sticky lg:top-24 lg:self-start">
+          <form onSubmit={submit} className="card overflow-hidden">
+            <div className="space-y-5 p-6">
+              <p>
+                <span className="num text-2xl font-medium">{rupiah(gear.rentalPricePerDay)}</span>
+                <span className="text-sm text-ink-3"> / hari / unit</span>
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="start" className="label">Ambil</label>
+                  <input id="start" type="date" required min={todayWita()} value={start}
+                    onChange={(e) => { setStart(e.target.value); if (end && end < e.target.value) setEnd(e.target.value); }}
+                    className="input px-2.5" />
+                </div>
+                <div>
+                  <label htmlFor="end" className="label">Kembali</label>
+                  <input id="end" type="date" required min={start || todayWita()} value={end} onChange={(e) => setEnd(e.target.value)} className="input px-2.5" />
                 </div>
               </div>
-              
-              <div className="mb-6">
-                <label className="block text-gray-700 font-semibold mb-2">Catatan (Opsional):</label>
-                <textarea 
-                    value={notes} 
-                    onChange={e => setNotes(e.target.value)} 
-                    placeholder="Contoh: Tolong siapkan yang warna merah..." 
-                    className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
-                    rows={2}
-                />
+              <div className="flex items-center justify-between">
+                <span className="label mb-0">Jumlah unit</span>
+                <Stepper value={qty} max={gear.stock} onChange={setQty} label="Jumlah unit" />
+              </div>
+              <VariantPicker variants={variants} picks={picks} onChange={setPicks} label="Unit" />
+              <div>
+                <label htmlFor="notes" className="label">Catatan <span className="text-ink-3">(opsional)</span></label>
+                <textarea id="notes" rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} className="input" placeholder="Jam ambil, warna yang diinginkan…" />
               </div>
             </div>
-
-            <div className="bg-green-50 text-gray-700 p-5 rounded-xl mb-6 border border-green-100">
-              <div className="flex justify-between items-center mb-1">
-                <span>Durasi Sewa</span>
-                <span className="font-semibold">{duration} hari</span>
+            <div className="perforated bg-card" />
+            <div className="space-y-2 bg-paper-2/60 p-6">
+              <SummaryRow k="Durasi" v={days ? `${days} hari` : '–'} />
+              <SummaryRow k="Unit" v={`${qty} × ${rupiah(gear.rentalPricePerDay)}`} />
+              <SummaryRow k="Total" v={days ? rupiah(total) : '–'} strong />
+              {formError && <Notice tone="bad">{formError}</Notice>}
+              <div className="pt-3">
+                <BookingGate>
+                  <button className="btn-primary w-full" disabled={!canSubmit}>
+                    {submitting ? 'Membuat pesanan…' : 'Pesan & lihat cara bayar'}
+                  </button>
+                </BookingGate>
               </div>
-              <div className="flex justify-between items-center mb-3">
-                <span>Jumlah Barang</span>
-                <span className="font-semibold">{quantity} unit</span>
-              </div>
-              <div className="border-t border-green-200 pt-3 flex justify-between items-center">
-                <span className="font-bold text-lg">Total Pembayaran</span>
-                <span className="font-bold text-xl text-green-700">Rp{total.toLocaleString('id-ID')}</span>
-              </div>
+              <p className="pt-1 text-xs leading-relaxed text-ink-3">Hari ambil dan hari kembali dihitung sebagai hari sewa.</p>
             </div>
-
-            <button 
-              onClick={handleBooking} 
-              className="w-full bg-green-600 text-white py-4 rounded-xl font-bold hover:bg-green-700 transition shadow-lg disabled:bg-gray-300 disabled:cursor-not-allowed disabled:shadow-none"
-              disabled={duration <= 0 || bookingLoading || areVariantsIncomplete}
-            >
-              {bookingLoading ? 'Memproses Booking...' : 'Booking & Bayar Sekarang'}
-            </button>
-          </div>
-        </div>
+          </form>
+        </aside>
       </div>
-    </PageWrapper>
+    </div>
   );
 }

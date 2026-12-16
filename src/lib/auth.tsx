@@ -3,66 +3,71 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-interface User {
+export type Role = 'CUSTOMER' | 'GUIDE' | 'GEAR_OWNER';
+
+export interface SessionUser {
   id: string;
   email: string;
   fullName: string;
-  role: string;
+  role: Role;
 }
 
 interface AuthContextType {
-  user: User | null;
+  user: SessionUser | null;
   loading: boolean;
-  login: (token: string, userData: User) => void;
+  login: (token: string, user: SessionUser) => void;
+  updateUser: (patch: Partial<SessionUser>) => void;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
+export const isProvider = (u?: SessionUser | null) => u?.role === 'GUIDE' || u?.role === 'GEAR_OWNER';
+export const homeFor = (u: SessionUser) => (isProvider(u) ? '/orders' : '/bookings');
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Check localStorage on mount
   useEffect(() => {
     try {
-      const token = localStorage.getItem('jwt');
-      const savedUser = localStorage.getItem('user');
-      if (token && savedUser) {
-        setUser(JSON.parse(savedUser));
-      }
-    } catch (err) {
-      console.warn('Error reading auth data:', err);
-    } finally {
-      setLoading(false);
+      const saved = localStorage.getItem('user');
+      if (localStorage.getItem('jwt') && saved) setUser(JSON.parse(saved));
+    } catch {
+      // storage blocked: stay logged out
     }
+    setLoading(false);
   }, []);
 
-  const login = (token: string, userData: User) => {
+  const persist = (u: SessionUser) => {
+    localStorage.setItem('user', JSON.stringify(u));
+    setUser(u);
+  };
+
+  const login = (token: string, u: SessionUser) => {
     localStorage.setItem('jwt', token);
-    localStorage.setItem('user', JSON.stringify(userData));
-    setUser(userData);
+    persist(u);
+  };
+
+  const updateUser = (patch: Partial<SessionUser>) => {
+    if (user) persist({ ...user, ...patch });
   };
 
   const logout = () => {
     localStorage.removeItem('jwt');
     localStorage.removeItem('user');
     setUser(null);
-    router.push('/login');
+    router.push('/');
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
-      {children}
-    </AuthContext.Provider>
+    <AuthContext.Provider value={{ user, loading, login, updateUser, logout }}>{children}</AuthContext.Provider>
   );
 }
 
 export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within AuthProvider');
-  }
-  return context;
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  return ctx;
 }

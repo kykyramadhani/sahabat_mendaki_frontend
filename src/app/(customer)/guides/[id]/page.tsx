@@ -1,300 +1,179 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import PageWrapper from '@/components/shared/PageWrapper';
-import DatePicker from 'react-datepicker';
-import { getJson, postJsonAuth } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
-import 'react-datepicker/dist/react-datepicker.css';
-import { Image as ImageIcon } from 'lucide-react';
+import { BadgeCheck, CalendarDays, MapPin, Users } from 'lucide-react';
+import { api, errorMessage } from '@/lib/api';
+import { addDays, rupiah, tanggal, todayWita } from '@/lib/format';
+import { durationLabel } from '@/components/cards';
+import { Avatar, Notice, Skeleton, Stars, Stepper } from '@/components/ui';
+import {
+  BookingGate, Picks, Reviews, SummaryRow, Variant, VariantPicker,
+  avgRating, picksComplete, picksToItems, resizePicks,
+} from '@/components/booking';
 
-export default function GuideDetailPage() {
-  const params = useParams();
+export default function TripDetailPage() {
+  const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { user } = useAuth();
-  const id = params.id as string;
+  const [trip, setTrip] = useState<any>(null);
+  const [reviews, setReviews] = useState<any[]>([]);
+  const [error, setError] = useState('');
 
-  const [guide, setGuide] = useState<any | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [bookingLoading, setBookingLoading] = useState(false);
-
-  // State Varian & Form
-  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>[]>([]);
-  const [numberOfPeople, setNumberOfPeople] = useState<number>(1);
-  const [startDate, setStartDate] = useState<Date | null>(null);
-  const [notes, setNotes] = useState<string>('');
+  const [start, setStart] = useState('');
+  const [people, setPeople] = useState(1);
+  const [picks, setPicks] = useState<Picks>([]);
+  const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
 
   useEffect(() => {
-    (async () => {
-      if (!id) return;
-      setLoading(true);
-      try {
-        const serviceData = await getJson(`/services/${id}`);
-        setGuide(serviceData);
-      } catch (err: any) {
-        console.error('Failed to load guide/service', err);
-        setError(err?.data?.message || err?.message || 'Gagal memuat data paket.');
-      } finally {
-        setLoading(false);
-      }
-    })();
+    api.get(`/services/${id}`).then(setTrip).catch((e) => setError(errorMessage(e)));
+    api.get(`/reviews/service/${id}`).then(setReviews).catch(() => setReviews([]));
   }, [id]);
 
-  // --- LOGIKA VARIAN ---
-  const hasVariants = guide?.variants && guide.variants.length > 0;
+  const variants: Variant[] = trip?.variants ?? [];
+  useEffect(() => setPicks((p) => resizePicks(p, people, variants)), [people, trip]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!hasVariants || !guide) return;
+  if (error) return <div className="wrap py-16"><Notice tone="bad">{error}</Notice></div>;
+  if (!trip)
+    return (
+      <div className="wrap space-y-6 py-12">
+        <Skeleton className="h-12 w-2/3" />
+        <Skeleton className="aspect-[21/9]" />
+      </div>
+    );
 
-    const defaultVariantState = guide.variants.reduce((acc: any, variant: any) => {
-      acc[variant.name] = ''; 
-      return acc;
-    }, {} as Record<string, string>);
+  const days = Math.max(1, trip.duration ?? 1);
+  const end = start ? addDays(start, days - 1) : '';
+  const guide = trip.guide;
+  const images: { url: string }[] = trip.images ?? [];
+  const canSubmit = start && picksComplete(picks) && !submitting;
 
-    setSelectedVariants(current => {
-      const newArray = [...current.slice(0, numberOfPeople)];
-      while (newArray.length < numberOfPeople) {
-        newArray.push({ ...defaultVariantState }); 
-      }
-      return newArray;
-    });
-  }, [numberOfPeople, hasVariants, guide?.variants]);
-
-  const handleVariantChange = (itemIndex: number, variantName: string, value: string) => {
-    setSelectedVariants(current => {
-      const newVariants = [...current];
-      newVariants[itemIndex] = { ...newVariants[itemIndex] }; 
-      newVariants[itemIndex][variantName] = value;
-      return newVariants;
-    });
-  };
-
-  // --- LOGIKA PERHITUNGAN TANGGAL ---
-  const servicePrice = Number(guide?.price) || 0;
-  const serviceDuration = Math.max(1, Number(guide?.duration) || 1); 
-  const maxGroupSize = Number(guide?.maxGroupSize) || 1;
-
-  // Hitung Tanggal Selesai Otomatis
-  const calculatedEndDate = startDate
-    ? new Date(startDate.getTime() + (serviceDuration - 1) * 24 * 60 * 60 * 1000)
-    : null;
-
-  const total = servicePrice; 
-
-  const areVariantsIncomplete = hasVariants && selectedVariants.some(variantSet => 
-    Object.values(variantSet).some(option => option === '')
-  );
-
-  const handleQuantityChange = (newQty: number) => {
-    if (newQty < 1) return;
-    if (newQty > maxGroupSize) {
-      alert(`Maksimal ${maxGroupSize} orang untuk paket ini.`);
-      return;
-    }
-    setNumberOfPeople(newQty);
-  };
-
-  const handleCheckout = async () => {
-    if (!user) {
-      alert('Silakan login terlebih dahulu');
-      router.push('/login');
-      return;
-    }
-
-    if (!startDate) {
-      alert('Pilih tanggal booking terlebih dahulu');
-      return;
-    }
-    
-    if (areVariantsIncomplete) {
-      alert('Harap pilih semua opsi varian untuk setiap anggota.');
-      return;
-    }
-
-    setBookingLoading(true);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+    setSubmitting(true);
     try {
-      const bookingData = {
+      const b = await api.post('/bookings', {
         itemType: 'service',
-        itemId: guide.id,
-        startDate: startDate.toISOString(),
-        endDate: calculatedEndDate ? calculatedEndDate.toISOString() : startDate.toISOString(),
-        quantity: 1, 
-        numberOfPeople: numberOfPeople, 
-        notes: notes || undefined,
-        bookingDetails: {
-          selectedVariants: selectedVariants 
-        }
-      };
-
-      const response = await postJsonAuth('/bookings', bookingData);
-
-      if (response.payment && response.payment.paymentUrl) {
-        window.location.href = response.payment.paymentUrl;
-      } else {
-        router.push(`/bookings/${response.booking.id}/success`);
-      }
-      
-    } catch (err: any) {
-      console.error('Booking failed:', err);
-      alert(err?.data?.message || err?.message || 'Gagal membuat booking');
-    } finally {
-      setBookingLoading(false);
+        itemId: trip.id,
+        startDate: start,
+        numberOfPeople: people,
+        items: variants.length ? picksToItems(picks) : undefined,
+        notes: notes.trim() || undefined,
+      });
+      router.push(`/bookings/${b.id}`);
+    } catch (err) {
+      setFormError(errorMessage(err));
+      setSubmitting(false);
     }
   };
-
-  if (loading) return <PageWrapper><p className="text-center p-8">Memuat...</p></PageWrapper>;
-  if (error) return <PageWrapper><p className="text-center p-8 text-red-600">{error}</p></PageWrapper>;
-  if (!guide) return <PageWrapper><p className="text-center text-gray-500">Paket guide tidak ditemukan.</p></PageWrapper>;
 
   return (
-    <PageWrapper>
-      <div className="container mx-auto px-4 py-12 bg-white">
-        <h1 className="text-gray-700 text-3xl md:text-4xl font-bold text-center mb-8">Detail Booking: {guide.title}</h1>
-        <div className="grid md:grid-cols-2 gap-8 md:gap-12">
-          
-          {/* --- IMAGE SECTION (FIXED) --- */}
-          <div>
-            <div className="relative w-full aspect-[4/3] rounded-xl overflow-hidden shadow-md bg-gray-100 border border-gray-200">
-              {guide.images?.[0]?.url ? (
-                <img 
-                  src={guide.images[0].url} 
-                  alt={guide.title} 
-                  className="w-full h-full object-cover" 
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-gray-300">
-                  <ImageIcon size={64} />
-                </div>
-              )}
-            </div>
-          </div>
-          {/* ----------------------------- */}
-
-          <div className="flex flex-col justify-between">
-            <div>
-              <p className="text-gray-600 mb-2">Rating: {(guide.rating ?? 0).toFixed(1)} ⭐</p>
-              <p className="text-gray-600 mb-2">Lokasi: {guide.location}</p>
-              <p className="text-gray-600 mb-4 whitespace-pre-line">{guide.description}</p>
-              
-              <p className="text-green-600 font-bold text-2xl mb-6">
-                Rp{servicePrice.toLocaleString('id-ID')} / paket
-              </p>
-              <p className="text-gray-600 mb-2 -mt-4">
-                Durasi paket: <strong>{serviceDuration} Hari</strong>
-              </p>
-
-              <div className="mb-6">
-                <label className="block text-gray-700 font-semibold mb-2">
-                  Jumlah Anggota: (Maks: {maxGroupSize} orang)
-                </label>
-                <div className="flex items-center gap-3">
-                  <button onClick={() => handleQuantityChange(numberOfPeople - 1)} className="bg-green-100 hover:bg-green-200 px-4 py-2 rounded text-green-700 transition" disabled={numberOfPeople <= 1}>−</button>
-                  <span className="text-xl text-gray-700 font-medium w-8 text-center">{numberOfPeople}</span>
-                  <button onClick={() => handleQuantityChange(numberOfPeople + 1)} className="bg-green-100 hover:bg-green-200 px-4 py-2 rounded text-green-700 transition" disabled={numberOfPeople >= maxGroupSize}>+</button>
-                </div>
-              </div>
-
-              {/* Varian Section */}
-              {hasVariants && (
-                <div className="mb-6">
-                  <label className="block text-gray-700 font-semibold mb-2">Detail Pilihan Anggota:</label>
-                  <div className="space-y-3 max-h-60 overflow-y-auto pr-2 custom-scrollbar">
-                    {Array.from({ length: numberOfPeople }).map((_, index) => (
-                        <div key={index} className="p-4 border rounded-lg bg-gray-50">
-                        <span className="font-semibold text-gray-700 text-sm mb-2 block">Anggota {index + 1}:</span>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            {guide.variants.map((variant: any) => (
-                            <div key={variant.name}>
-                                <label className="block text-xs text-gray-500 mb-1">{variant.name}</label>
-                                <select
-                                value={selectedVariants[index]?.[variant.name] || ''}
-                                onChange={(e) => handleVariantChange(index, variant.name, e.target.value)}
-                                className="w-full p-2 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500 bg-white"
-                                required
-                                >
-                                <option value="">Pilih...</option>
-                                {variant.options.map((opt: string) => (
-                                    <option key={opt} value={opt}>{opt}</option>
-                                ))}
-                                </select>
-                            </div>
-                            ))}
-                        </div>
-                        </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Date Picker Section */}
-              <div className="mb-6">
-                <label className="block text-gray-700 font-semibold mb-2">Pilih Tanggal Mulai Booking:</label>
-                <div className="flex flex-col sm:flex-row gap-4">
-                  <div className="w-full">
-                    <DatePicker 
-                        selected={startDate} 
-                        onChange={setStartDate} 
-                        selectsStart 
-                        startDate={startDate} 
-                        endDate={calculatedEndDate || undefined}
-                        minDate={new Date()}
-                        placeholderText="Pilih Tanggal" 
-                        className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
-                    />
-                  </div>
-                  {/* End Date Picker Read-Only */}
-                  <div className="w-full">
-                    <input 
-                        type="text"
-                        value={calculatedEndDate ? calculatedEndDate.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : ''}
-                        readOnly
-                        className="w-full p-3 border border-gray-300 rounded-lg bg-gray-100 text-gray-500 cursor-not-allowed"
-                        placeholder="Selesai (Otomatis)"
-                    />
-                  </div>
-                </div>
-                <p className="text-xs text-gray-500 mt-1">*Tanggal selesai dihitung otomatis berdasarkan durasi paket.</p>
-              </div>
-
-              <div className="mb-6">
-                <label className="block text-gray-700 font-semibold mb-2">Catatan (Opsional):</label>
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Tambahkan catatan untuk guide..."
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
-                  rows={3}
-                />
-              </div>
-            </div>
-
-            <div className="bg-green-50 text-gray-700 p-5 rounded-xl mb-6 border border-green-100">
-              <div className="flex justify-between items-center mb-1">
-                <span>Durasi</span>
-                <span className="font-semibold">{serviceDuration} hari</span>
-              </div>
-              <div className="flex justify-between items-center mb-3">
-                <span>Jumlah Anggota</span>
-                <span className="font-semibold">{numberOfPeople} orang</span>
-              </div>
-              <div className="border-t border-green-200 pt-3 flex justify-between items-center">
-                <span className="font-bold text-lg">Total</span>
-                <span className="font-bold text-xl text-green-700">Rp{total.toLocaleString('id-ID')}</span>
-              </div>
-            </div>
-
-            <button 
-              onClick={handleCheckout} 
-              className="w-full bg-green-600 text-white py-4 rounded-xl font-bold hover:bg-green-700 transition shadow-lg disabled:bg-gray-300 disabled:cursor-not-allowed disabled:shadow-none"
-              disabled={!startDate || bookingLoading || areVariantsIncomplete}
-            >
-              {bookingLoading ? 'Memproses Booking...' : 'Booking & Bayar Sekarang'}
-            </button>
-          </div>
-        </div>
+    <div className="wrap py-10">
+      <nav className="text-sm text-ink-3" aria-label="Breadcrumb">
+        <Link href="/guides" className="hover:text-ink">Trip berpemandu</Link> / <span>{trip.location.split(',')[0]}</span>
+      </nav>
+      <h1 className="display mt-3 max-w-4xl text-4xl md:text-6xl">{trip.title}</h1>
+      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ink-2">
+        <span className="inline-flex items-center gap-1.5"><MapPin size={15} />{trip.location}</span>
+        <span className="inline-flex items-center gap-1.5"><CalendarDays size={15} />{durationLabel(trip.duration)}</span>
+        <span className="inline-flex items-center gap-1.5"><Users size={15} />Maks. {trip.maxGroupSize} orang</span>
+        <Stars value={avgRating(reviews)} /> <span className="-ml-3 text-ink-3">({reviews.length} ulasan)</span>
       </div>
-    </PageWrapper>
+
+      <div className={`mt-8 grid gap-2 ${images.length > 1 ? 'md:grid-cols-[2fr_1fr]' : ''}`}>
+        {images[0] && <img src={images[0].url} alt={trip.title} className="aspect-[16/10] size-full rounded-[var(--radius-card)] object-cover" />}
+        {images.length > 1 && (
+          <div className="hidden grid-rows-2 gap-2 md:grid">
+            {images.slice(1, 3).map((im) => (
+              <img key={im.url} src={im.url} alt="" className="size-full min-h-0 rounded-[var(--radius-card)] object-cover" />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="mt-12 grid gap-12 lg:grid-cols-[1fr_380px]">
+        <div className="min-w-0 space-y-12">
+          <section>
+            <h2 className="eyebrow mb-4">Tentang trip</h2>
+            <p className="whitespace-pre-line text-[16px] leading-relaxed text-ink-2">{trip.description}</p>
+          </section>
+
+          {guide && (
+            <section className="card p-6">
+              <h2 className="eyebrow mb-4">Guide kamu</h2>
+              <div className="flex items-start gap-4">
+                <Avatar name={guide.fullName} src={guide.profilePicture} size={56} />
+                <div>
+                  <p className="text-lg font-semibold">{guide.fullName}</p>
+                  <p className="text-sm text-ink-3">
+                    {[guide.profile?.baseLocation, guide.profile?.experience && `${guide.profile.experience} tahun memandu`].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+              </div>
+              {guide.profile?.bio && <p className="mt-4 leading-relaxed text-ink-2">{guide.profile.bio}</p>}
+              {!!guide.profile?.certifications?.length && (
+                <ul className="mt-4 flex flex-wrap gap-2">
+                  {guide.profile.certifications.map((c: string) => (
+                    <li key={c} className="inline-flex items-center gap-1.5 rounded-full bg-lake-soft px-3 py-1 text-xs font-medium text-lake">
+                      <BadgeCheck size={14} /> {c}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          <section>
+            <h2 className="eyebrow mb-4">Ulasan pendaki</h2>
+            <Reviews reviews={reviews} />
+          </section>
+        </div>
+
+        <aside className="lg:sticky lg:top-24 lg:self-start">
+          <form onSubmit={submit} className="card overflow-hidden">
+            <div className="space-y-5 p-6">
+              <p>
+                <span className="num text-2xl font-medium">{rupiah(trip.price)}</span>
+                <span className="text-sm text-ink-3"> / rombongan</span>
+              </p>
+              <div>
+                <label htmlFor="start" className="label">Tanggal berangkat</label>
+                <input id="start" type="date" required min={todayWita()} value={start} onChange={(e) => setStart(e.target.value)} className="input" />
+                {end && days > 1 && <p className="mt-1.5 text-xs text-ink-3">Selesai {tanggal(end, { weekday: 'long', day: 'numeric', month: 'long' })}</p>}
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="label mb-0">Jumlah peserta</span>
+                <Stepper value={people} max={trip.maxGroupSize} onChange={setPeople} label="Jumlah peserta" />
+              </div>
+              <VariantPicker variants={variants} picks={picks} onChange={setPicks} label="Peserta" />
+              <div>
+                <label htmlFor="notes" className="label">Catatan untuk guide <span className="text-ink-3">(opsional)</span></label>
+                <textarea id="notes" rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} className="input" placeholder="Alergi, pengalaman mendaki, jam jemput…" />
+              </div>
+            </div>
+            <div className="perforated bg-card" />
+            <div className="space-y-2 bg-paper-2/60 p-6">
+              <SummaryRow k="Paket" v={durationLabel(trip.duration)} />
+              <SummaryRow k="Peserta" v={`${people} orang`} />
+              <SummaryRow k="Total" v={rupiah(trip.price)} strong />
+              {formError && <Notice tone="bad">{formError}</Notice>}
+              <div className="pt-3">
+                <BookingGate>
+                  <button className="btn-primary w-full" disabled={!canSubmit}>
+                    {submitting ? 'Membuat pesanan…' : 'Pesan & lihat cara bayar'}
+                  </button>
+                </BookingGate>
+              </div>
+              <p className="pt-1 text-xs leading-relaxed text-ink-3">
+                Belum ada pembayaran di langkah ini. Setelah memesan kamu punya 24 jam untuk transfer ke rekening guide.
+              </p>
+            </div>
+          </form>
+        </aside>
+      </div>
+    </div>
   );
 }

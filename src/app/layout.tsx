@@ -1,31 +1,28 @@
-// src/app/layout.tsx
+import type { Metadata } from 'next';
+import { Archivo, IBM_Plex_Sans, IBM_Plex_Mono } from 'next/font/google';
 import './globals.css';
-import Header from '@/components/layout/Header'; // Sesuaikan path jika Header dipindah
-import Footer from '@/components/layout/Footer'; // Sesuaikan path jika Footer dipindah
-import { AuthProvider } from '@/lib/auth'; // <--- WAJIB IMPORT INI
+import Header from '@/components/layout/Header';
+import Footer from '@/components/layout/Footer';
+import { AuthProvider } from '@/lib/auth';
 
-export const metadata = {
-  title: 'Sahabat Mendaki',
-  description: 'Sewa Guide & Alat Mendaki di Lombok',
+const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-archivo' });
+const plexSans = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-plex-sans' });
+const plexMono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-plex-mono' });
+
+export const metadata: Metadata = {
+  title: { default: 'Sahabat Mendaki — Guide & sewa alat Rinjani', template: '%s · Sahabat Mendaki' },
+  description:
+    'Pesan guide lokal berlisensi dan sewa perlengkapan mendaki dari basecamp Sembalun, Senaru, dan Torean. Bayar transfer, diverifikasi langsung oleh mitra.',
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id">
-      <body className="bg-gray-100 text-gray-900 font-sans" suppressHydrationWarning>
-        {/* AuthProvider HARUS membungkus semua children */}
+    <html lang="id" className={`${archivo.variable} ${plexSans.variable} ${plexMono.variable}`}>
+      <body className="flex min-h-screen flex-col" suppressHydrationWarning>
         <AuthProvider>
-          <div className="flex flex-col min-h-screen">
-            <Header />
-            <main className="flex-grow">
-              {children}
-            </main>
-            <Footer />
-          </div>
+          <Header />
+          <main className="flex-1">{children}</main>
+          <Footer />
         </AuthProvider>
       </body>
     </html>
