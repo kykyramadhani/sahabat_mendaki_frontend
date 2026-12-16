@@ -1,6 +1,12 @@
 // Thin fetch wrapper around the Sahabat Mendaki API.
 
-export const API_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:5000').replace(/\/$/, '');
+// Production builds always talk to the deployed API, so the Vercel project
+// needs no env var. NEXT_PUBLIC_API_BASE_URL only matters for local dev.
+const PROD_API = 'https://sahabat-mendaki-backend.vercel.app';
+export const API_URL =
+  process.env.NODE_ENV === 'production'
+    ? PROD_API
+    : (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:5000').replace(/\/$/, '');
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
