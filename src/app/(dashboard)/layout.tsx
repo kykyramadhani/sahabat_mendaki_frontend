@@ -1,47 +1,53 @@
 'use client';
 
-import { useAuth } from '@/lib/auth';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useEffect } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { isProvider, useAuth } from '@/lib/auth';
+import { Skeleton } from '@/components/ui';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const path = usePathname();
 
   useEffect(() => {
-    // Proteksi Dashboard: Redirect jika tidak login
-    if (!loading && !user) {
-      router.push('/login');
-    }
-    // Proteksi Dashboard: Redirect jika Customer nyasar ke sini
-    if (!loading && user && user.role === 'CUSTOMER') {
-      router.push('/');
-    }
-  }, [user, loading, router]);
+    if (loading) return;
+    if (!user) router.replace(`/login?next=${path}`);
+    else if (!isProvider(user)) router.replace('/bookings');
+  }, [user, loading, router, path]);
 
-  if (loading) {
+  if (!user || !isProvider(user))
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p className="text-gray-500">Memuat Dashboard...</p>
+      <div className="wrap py-12">
+        <Skeleton className="h-64" />
       </div>
     );
-  }
 
-  // Jika user tidak ada (sedang redirect), jangan render children untuk mencegah flash
-  if (!user) return null;
+  const tabs = [
+    { href: '/orders', label: 'Pesanan masuk' },
+    user.role === 'GUIDE' ? { href: '/guide-management', label: 'Paket trip' } : { href: '/gear-management', label: 'Katalog alat' },
+    { href: '/cashflow', label: 'Keuangan' },
+    { href: '/profile', label: 'Profil & rekening' },
+  ];
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Sidebar atau Sub-Header khusus Dashboard bisa ditaruh sini */}
-      <div className="bg-white border-b px-6 py-4 mb-6 shadow-sm">
-        <div className="container mx-auto flex justify-between items-center">
-          <span className="font-semibold text-gray-700">
-            Dashboard Mitra &mdash; {user.role === 'GEAR_OWNER' ? 'Pemilik Gear' : 'Guide'}
-          </span>
-        </div>
+    <>
+      <div className="border-b border-line bg-paper-2/60">
+        <nav className="wrap flex gap-1 overflow-x-auto py-2 text-sm" aria-label="Dasbor mitra">
+          {tabs.map((t) => (
+            <Link
+              key={t.href}
+              href={t.href}
+              aria-current={path === t.href ? 'page' : undefined}
+              className={`shrink-0 rounded-full px-3.5 py-1.5 ${path === t.href ? 'bg-ink text-paper' : 'text-ink-2 hover:bg-line/60'}`}
+            >
+              {t.label}
+            </Link>
+          ))}
+        </nav>
       </div>
-      
-      <main>{children}</main>
-    </div>
+      {children}
+    </>
   );
 }

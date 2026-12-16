@@ -1,27 +1,123 @@
 @import "tailwindcss";
-@import 'react-datepicker/dist/react-datepicker.css';
+
+/*
+ * Sahabat Mendaki — design tokens.
+ * Palette taken from Rinjani itself: volcanic ash paper, basalt ink,
+ * Segara Anak teal, sulfur yellow and scorched-soil red.
+ */
+@theme {
+  --color-paper: #f3f0e8;
+  --color-paper-2: #e9e4d8;
+  --color-card: #fbfaf6;
+  --color-ink: #1a1c19;
+  --color-ink-2: #45483f;
+  --color-ink-3: #75786d;
+  --color-line: #d8d2c3;
+  --color-lake: #1d5550;
+  --color-lake-2: #2c6e67;
+  --color-lake-soft: #dbe8e4;
+  --color-ember: #b8502a;
+  --color-ember-soft: #f3ddd2;
+  --color-sulfur: #d9a441;
+  --color-sulfur-soft: #f5e6c4;
+  --color-ok: #2e6b3f;
+  --color-ok-soft: #dcebdc;
+  --color-bad: #a33a2e;
+  --color-bad-soft: #f4dcd8;
+
+  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+
+  --radius-card: 14px;
+}
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-sulfur);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-lake);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .wrap {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
+  }
+
+  /* Condensed heavy headline, like trail signage. */
+  .display {
+    font-family: var(--font-display);
+    font-stretch: 78%;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 0.95;
+  }
+
+  .eyebrow {
+    @apply font-mono text-[11px] uppercase tracking-[0.14em] text-ink-3;
+  }
+
+  .num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card {
+    @apply rounded-[var(--radius-card)] border border-line bg-card;
+  }
+
+  .btn, .btn-primary, .btn-dark, .btn-ghost, .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-lake text-paper hover:bg-lake-2;
+  }
+  .btn-dark {
+    @apply bg-ink text-paper hover:bg-ink-2;
+  }
+  .btn-ghost {
+    @apply border border-line bg-card text-ink hover:border-ink-3;
+  }
+  .btn-danger {
+    @apply border border-bad/30 bg-bad-soft text-bad hover:border-bad;
+  }
+
+  .label {
+    @apply mb-1.5 block text-[13px] font-medium text-ink-2;
+  }
+  .input {
+    @apply w-full rounded-lg border border-line bg-card px-3 py-2.5 text-[15px] text-ink placeholder:text-ink-3 focus:border-lake focus:ring-2 focus:ring-lake/20 focus:outline-none;
+  }
+
+  .link {
+    @apply underline decoration-line decoration-2 underline-offset-4 hover:decoration-lake;
+  }
+
+  .topo {
+    background-image: url("/topo.svg");
+    background-size: 900px auto;
+    background-repeat: repeat;
+  }
+
+  /* Ticket edge used on booking summaries. */
+  .perforated {
+    background-image: radial-gradient(circle at 8px 50%, var(--color-paper) 6px, transparent 6.5px);
+    background-size: 16px 16px;
+    background-repeat: repeat-x;
+    height: 16px;
+  }
 }

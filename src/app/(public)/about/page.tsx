@@ -1,93 +1,101 @@
-'use client';
+import Link from 'next/link';
+import credits from '@/data/photo-credits.json';
 
-import PageWrapper from '@/components/shared/PageWrapper';
-import { Rocket, Target } from 'lucide-react';
+export const metadata = { title: 'Tentang' };
+
+const TEAM = [
+  { name: 'I Nengah Dwi Putra Witarsana', role: 'Project manager' },
+  { name: 'M. Rizki Assamsuli', role: 'Back-end developer' },
+  { name: 'Ida Ayu Varapanna Putra', role: 'Front-end developer' },
+  { name: 'Rizky Insania Ramadhani', role: 'Marketing & business development' },
+  { name: 'Putu Indah Puspita Dewi', role: 'Customer relation & content' },
+];
+
+const DECISIONS = [
+  {
+    k: 'Uang langsung ke mitra',
+    v: 'Pemesan transfer ke rekening pemandu atau rental, bukan ke rekening platform. Tidak ada dana yang ditahan pihak ketiga, dan mitra kecil tidak perlu akun payment gateway.',
+  },
+  {
+    k: 'Kode unik 3 digit',
+    v: 'Setiap tagihan ditambah kode 101–999 supaya mitra bisa mencocokkan mutasi rekening tanpa menebak transfer mana milik siapa.',
+  },
+  {
+    k: 'Yang menerima uang, yang memverifikasi',
+    v: 'Hanya pemilik rekening yang bisa melihat mutasinya, jadi verifikasi ada di tangan mitra. Bukti yang ditolak wajib diberi alasan dan bisa diunggah ulang.',
+  },
+  {
+    k: 'Kontak dibuka setelah lunas',
+    v: 'Nomor WhatsApp mitra baru tampil setelah pembayaran diverifikasi, supaya transaksi tidak pindah ke luar platform sebelum tercatat.',
+  },
+];
 
 export default function AboutPage() {
-  const team = [
-    { name: 'I Nengah Dwi Putra Witarsana', role: 'Project Manager' },
-    { name: 'M. Rizki Assamsuli', role: 'Back-End Developer' },
-    { name: 'Ida Ayu Varapanna Putra', role: 'Front-End Developer' },
-    { name: 'Rizky Insania Ramadhani', role: 'Marketing & Business Development' },
-    { name: 'Putu Indah Puspita Dewi', role: 'Customer Relation & Content' },
-  ];
-
   return (
-  <PageWrapper>
-  <div className="bg-white">
-      <div className="relative bg-gray-800 text-white">
-        <img
-          src="https://placehold.co/1600x600/22c55e/ffffff?text=Tim+Sahabat+Mendaki"
-          alt="Tim Sahabat Mendaki"
-          className="w-full h-72 object-cover opacity-30"
-        />
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-4">
-          <h1 className="text-4xl md:text-6xl font-bold">Tentang Kami</h1>
-          <p className="mt-4 text-lg md:text-xl max-w-2xl">
-            Misi kami adalah membuat petualangan mendaki di Lombok lebih mudah, aman, dan berkesan untuk semua.
+    <>
+      <section className="topo border-b border-line">
+        <div className="wrap grid gap-10 py-16 md:grid-cols-[1.2fr_1fr] md:py-24">
+          <div>
+            <p className="eyebrow">Tentang proyek</p>
+            <h1 className="display mt-3 text-5xl md:text-7xl">Pasar kecil untuk pendakian Rinjani.</h1>
+          </div>
+          <p className="self-end text-lg text-ink-2">
+            Sahabat Mendaki mempertemukan pendaki dengan pemandu lokal dan rental alat di sekitar Sembalun, Senaru, dan Torean. Dibuat sebagai proyek mata
+            kuliah E-Business, lalu didesain ulang untuk portofolio.
           </p>
         </div>
-      </div>
+      </section>
 
-      <div className="container mx-auto px-4 py-16">
-        <div className="grid md:grid-cols-2 gap-12 items-center">
-          <div>
-            <h2 className="text-3xl font-bold mb-4">Selamat Datang di Sahabat Mendaki</h2>
-            <p className="text-gray-600 mb-4 leading-relaxed">
-              Sahabat Mendaki adalah platform terintegrasi yang lahir dari kecintaan kami pada alam Lombok dan keinginan untuk berbagi keindahannya dengan aman. Kami menghubungkan para pendaki, terutama pemula, dengan guide lokal profesional dan penyedia perlengkapan mendaki berkualitas.
-            </p>
-            <p className="text-gray-600 leading-relaxed">
-              Kami percaya bahwa setiap orang berhak menikmati keajaiban Rinjani dan puncak lainnya. Kami hadir untuk memastikan petualangan Anda didukung dengan "GEAR SIAP, GUIDE JAGO".
-            </p>
-          </div>
-          <img
-            src="https://placehold.co/600x400/a5f3fc/333333?text=Pendakian+Lombok"
-            alt="Pendakian Lombok"
-            className="rounded-lg shadow-lg"
-          />
-        </div>
-      </div>
-
-      <div className="bg-green-50 py-16">
-        <div className="container mx-auto px-4">
-          <div className="grid md:grid-cols-2 gap-10">
-            <div className="text-center md:text-left">
-              <Rocket className="mx-auto md:mx-0 text-green-600 mb-4" size={48} />
-              <h3 className="text-2xl font-bold mb-2">Misi Kami</h3>
-              <p className="text-gray-600">
-                Menyediakan platform satu pintu yang mudah, aman, dan terpercaya untuk semua kebutuhan pendakian di Lombok, sekaligus menjadi wadah bagi guide baru dan UKM penyewaan alat lokal.
-              </p>
-            </div>
-            <div className="text-center md:text-left">
-              <Target className="mx-auto md:mx-0 text-green-600 mb-4" size={48} />
-              <h3 className="text-2xl font-bold mb-2">Visi Kami</h3>
-              <p className="text-gray-600">
-                Menjadi portal utama dan terfavorit bagi wisatawan dan pendaki yang ingin menjelajahi keindahan alam pegunungan di Lombok.
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="container mx-auto px-4 py-16">
-        <h2 className="text-3xl md:text-4xl font-bold text-center mb-12">
-          Tim di Balik Sahabat Mendaki
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-8">
-          {team.map((member) => (
-            <div key={member.name} className="text-center">
-              <img
-                src={`https://placehold.co/200x200/e0e7ff/4338ca?text=${member.name.split(' ')[0]}`}
-                alt={member.name}
-                className="w-32 h-32 rounded-full mx-auto mb-4 shadow-md"
-              />
-              <h4 className="font-semibold text-lg">{member.name}</h4>
-              <p className="text-green-600">{member.role}</p>
+      <section className="wrap py-16">
+        <h2 className="eyebrow">Keputusan desain pembayaran</h2>
+        <dl className="mt-6 grid gap-px overflow-hidden rounded-2xl border border-line bg-line md:grid-cols-2">
+          {DECISIONS.map((d, i) => (
+            <div key={d.k} className="bg-card p-6">
+              <dt className="flex items-baseline gap-3 font-semibold">
+                <span className="num text-sm text-ember">0{i + 1}</span>
+                {d.k}
+              </dt>
+              <dd className="mt-2 text-ink-2">{d.v}</dd>
             </div>
           ))}
+        </dl>
+        <p className="mt-6 text-sm text-ink-3">
+          Lihat alurnya di <Link href="/#cara-bayar" className="link">Cara bayar</Link>. Semua data di situs ini adalah data demo.
+        </p>
+      </section>
+
+      <section className="border-y border-line bg-paper-2/50">
+        <div className="wrap py-16">
+          <h2 className="eyebrow">Tim</h2>
+          <ul className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+            {TEAM.map((m) => (
+              <li key={m.name} className="border-t border-ink pt-3">
+                <p className="font-semibold">{m.name}</p>
+                <p className="text-sm text-ink-3">{m.role}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-10 text-sm text-ink-3">
+            Dibangun dengan Next.js, NestJS, PostgreSQL (Supabase), dan TypeORM. Tipografi: Archivo dan IBM Plex.
+          </p>
         </div>
-      </div>
-    </div>
-  </PageWrapper>
+      </section>
+
+      <section id="kredit-foto" className="wrap scroll-mt-24 py-16">
+        <h2 className="eyebrow">Kredit foto</h2>
+        <p className="mt-2 max-w-2xl text-sm text-ink-3">Foto lanskap berasal dari Wikimedia Commons dan dipakai sesuai lisensinya. Ilustrasi alat dibuat untuk proyek ini.</p>
+        <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {credits.map((c) => (
+            <li key={c.file} className="flex gap-3 text-xs">
+              <img src={c.file} alt="" loading="lazy" className="size-14 shrink-0 rounded-md object-cover" />
+              <div className="min-w-0">
+                <a href={c.source} target="_blank" rel="noreferrer" className="link line-clamp-2">{c.title}</a>
+                <p className="mt-0.5 text-ink-3">{c.author} · {c.license}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
   );
 }
